@@ -854,13 +854,42 @@ Invoke-RestMethod http://localhost:13305/v1/system-stats
 
 ### 範例：Lemonade Manager
 
-用 C 和 LVGL 自製的管理程式，會接收 Lemonade 的 UDP 廣播、列出區域網路中的伺服器，並用上面的端點組成儀表板：
+[Lemonade Manager](https://github.com/marktsai0316/lemonade-manager) 是用 C 和 LVGL 自製的管理程式（MIT 授權），會接收 Lemonade 的 UDP 廣播、列出區域網路中的伺服器，並用上面的端點組成儀表板：
 
 - **用量**：CPU、記憶體、GPU、NPU 量表，以及最近 2 分鐘的走勢圖
 - **推論**：生成速度、首字延遲、請求數
 - **伺服器**：版本、已載入的模型、模型硬碟空間、處理器和作業系統
 
-Windows 版已用模擬伺服器和本機的 Lemonade 測試過；Linux 版尚未編譯測試。
+#### 下載與執行
+
+從 [Releases](https://github.com/marktsai0316/lemonade-manager/releases/latest) 下載，解壓縮後就能執行。以下以 v0.1.1 為準：
+
+| 系統 | 執行方式 |
+|---|---|
+| Windows 10/11（64 位元） | 執行 `lemonade_manager.exe`；沒有數位簽章，第一次執行時可能會出現警告 |
+| Linux（x86-64，glibc 2.34 以上） | 先安裝 SDL2，再執行 `./lemonade_manager` |
+
+在 Ubuntu 安裝 SDL2 和中文字型：
+
+```bash
+sudo apt install libsdl2-2.0-0 fonts-noto-cjk
+```
+
+沒有中文字型時會顯示英文介面。文字模式的 `scan_cli` 不需要 SDL2，例如 `./scan_cli 10` 會掃描 10 秒後列出結果。
+
+#### 看不到或連不上伺服器時
+
+| 情況 | 可能原因 |
+|---|---|
+| 清單中沒有 | 不在同一個網段、伺服器關閉了廣播，或接收端的防火牆擋住 UDP 13305 |
+| 顯示「無法連線」 | 伺服器只允許本機連線，或主機的防火牆擋住 TCP 13305；見[主機端設定](#主機端設定windows) |
+| 要求 API 金鑰 | 主機設了 `LEMONADE_API_KEY` |
+
+#### 目前的限制
+
+- 只在 Windows 10 和 WSL 的 Ubuntu 26.04 上測試過；金鑰功能只用模擬伺服器測試過。
+- Linux 版還不能儲存金鑰，每次都要輸入。
+- 只能監看，不能載入、卸載模型或重新啟動伺服器。
 
 #### 程式如何安全保存金鑰†
 
