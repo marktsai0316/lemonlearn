@@ -622,23 +622,71 @@ AnythingLLM、Continue、AI Toolkit、CodeGPT、LangChain、OpenHands 等。
 
 預設只有本機能連線。**沒有需要就不要改。**
 
-要讓同一網路的裝置使用時：
+開放後，一台電腦執行 Lemonade，同一個區域網路的其他 PC 就能透過瀏覽器或 API 使用，運算都在主機上進行。
 
-1. **先設定 API 金鑰**：在 Windows 系統環境變數新增 `LEMONADE_API_KEY`，填入夠長的隨機字串，再重新啟動 Lemonade。
-2. **再開放連線**：
+> **警告**：不設金鑰就開放連線，同網路的人不只能使用模型，還能存取修改設定和關閉伺服器的內部端點。請務必先完成步驟 1 和 2。
+
+### 主機端設定（Windows）
+
+1. 用**系統管理員**身分開啟 PowerShell，產生並設定 API 金鑰†：
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable("LEMONADE_API_KEY", [guid]::NewGuid().ToString("N"), "Machine")
+   ```
+
+2. 結束 Lemonade，再從開始功能表重新開啟。如果金鑰沒生效，請重新開機。
+
+3. 開**新的** PowerShell 視窗，開放區域網路連線：
 
    ```powershell
    lemonade config set host=0.0.0.0
    ```
 
-3. 用戶端連到 `http://<伺服器 IP>:13305/v1`，並填入金鑰。
+4. 用系統管理員身分開放防火牆，只限「私人」網路中的同網段裝置†：
 
-> **警告**：不設金鑰就開放連線，同網路的人不只能使用模型，還能存取修改設定和關閉伺服器的內部端點。不要直接把連接埠開放到網際網路†。
+   ```powershell
+   New-NetFirewallRule -DisplayName "Lemonade LAN" -Direction Inbound -Protocol TCP -LocalPort 13305 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+   ```
 
-恢復成只限本機：
+5. 查看主機 IP，通常是 `192.168.x.x`：
+
+   ```powershell
+   ipconfig
+   ```
+
+6. 顯示金鑰，供其他 PC 使用，不要公開分享：
+
+   ```powershell
+   [Environment]::GetEnvironmentVariable("LEMONADE_API_KEY", "Machine")
+   ```
+
+### 其他 PC 的連線方式
+
+| 方式 | 設定 |
+|---|---|
+| 瀏覽器 | 開啟 `http://<主機 IP>:13305`，在 Settings > Server 填入金鑰 |
+| OpenAI 相容程式 | Base URL 填 `http://<主機 IP>:13305/v1`，再填入金鑰 |
+| Lemonade CLI | `lemonade status --host <主機 IP> --port 13305 --api-key <金鑰>` |
+
+只用瀏覽器或 API 的電腦，不需要安裝 Lemonade，也不需要好的顯示卡。
+
+### 注意事項†
+
+- 不要把連接埠直接開放到網際網路，因為連線是未加密的 HTTP。要從外面使用，建議透過 Tailscale 之類的 VPN。
+- 主機不能睡眠，而且要保持 Lemonade 執行。
+- 多人同時使用會變慢，也會增加記憶體用量。
+- 建議在路由器為主機設定固定 IP。
+
+### 恢復成只限本機
 
 ```powershell
 lemonade config set host=localhost
+```
+
+再用系統管理員身分移除防火牆規則：
+
+```powershell
+Remove-NetFirewallRule -DisplayName "Lemonade LAN"
 ```
 
 ---
