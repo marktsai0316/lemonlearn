@@ -854,15 +854,15 @@ Invoke-RestMethod http://localhost:13305/v1/system-stats
 
 ### 範例：Lemonade Manager
 
-[Lemonade Manager](https://github.com/marktsai0316/lemonade-manager) 是用 C 和 LVGL 自製的管理程式（MIT 授權），會接收 Lemonade 的 UDP 廣播、列出區域網路中的伺服器，並用上面的端點組成儀表板：
+Lemonade Manager 是用 C 和 LVGL 自製的管理程式（目前未公開），會接收 Lemonade 的 UDP 廣播、列出區域網路中的伺服器，並用上面的端點組成儀表板：
 
 - **用量**：CPU、記憶體、GPU、NPU 量表，以及最近 2 分鐘的走勢圖
 - **推論**：生成速度、首字延遲、請求數
 - **伺服器**：版本、已載入的模型、模型硬碟空間、處理器和作業系統
 
-#### 下載與執行
+#### 執行方式
 
-從 [Releases](https://github.com/marktsai0316/lemonade-manager/releases/latest) 下載，解壓縮後就能執行。以下以 v0.1.1 為準：
+程式目前未公開，沒有提供下載。已取得壓縮檔的人，解壓縮後就能執行。以下以 v0.1.1 為準：
 
 | 系統 | 執行方式 |
 |---|---|
