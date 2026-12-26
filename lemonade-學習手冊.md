@@ -256,6 +256,19 @@ lemonade config set extra_models_dir="D:/models"
 
 ## 6. 後端與效能
 
+### 後端的用途
+
+後端才是真正執行模型的程式。Lemonade 負責提供統一的 API、管理模型，再把請求交給合適的後端，因此換後端時，應用程式不必修改。
+
+| 引擎 | 用途 |
+|---|---|
+| llama.cpp（`llamacpp`） | 用 CPU 或 GPU 執行 GGUF 語言模型 |
+| FastFlowLM（`flm`） | 用 AMD NPU 執行模型 |
+| whisper.cpp | 語音轉文字 |
+| stable-diffusion.cpp（`sd-cpp`） | 生圖 |
+
+同一個引擎可以有多種後端，例如 `llamacpp:vulkan` 和 `llamacpp:cpu`。選擇會影響使用的硬體、支援的模型和速度。
+
 ### 該選哪個後端
 
 | 硬體 | 建議 |
@@ -458,6 +471,7 @@ print(len(result.data), len(result.data[0].embedding))
 | `GET /v1/health` | 健康狀態 |
 | `GET /v1/stats` | 效能統計 |
 | `GET /v1/system-info` | 系統與硬體資訊 |
+| `GET /v1/system-stats` | 即時的 CPU、GPU 和記憶體用量 |
 
 ---
 
@@ -669,6 +683,197 @@ AnythingLLM、Continue、AI Toolkit、CodeGPT、LangChain、OpenHands 等。
 | Lemonade CLI | `lemonade status --host <主機 IP> --port 13305 --api-key <金鑰>` |
 
 只用瀏覽器或 API 的電腦，不需要安裝 Lemonade，也不需要好的顯示卡。
+
+### API 金鑰
+
+Lemonade 沒有帳號密碼，而是用 API 金鑰。**預設沒有金鑰**，任何連得到伺服器的人都能使用和管理。金鑰是你自己決定的字串，不用向 Lemonade 申請。
+
+#### 兩種金鑰
+
+| 環境變數 | 保護範圍 |
+|---|---|
+| `LEMONADE_API_KEY` | 一般 API（`/api/*`、`/v0/*`、`/v1/*`、`/mcp`）、`/metrics` 和即時日誌 |
+| `LEMONADE_ADMIN_API_KEY` | 管理端點 `/internal/*`，例如修改設定和關閉伺服器；也能用在一般 API |
+
+| 設定了哪些 | 結果 |
+|---|---|
+| 都沒設 | 完全不驗證 |
+| 只設一般金鑰 | 一般和管理功能都用同一組金鑰 |
+| 只設管理金鑰 | 只保護管理端點，**一般 API 仍不需要金鑰** |
+| 兩組都設 | 一般金鑰不能使用管理端點 |
+
+要分享給別人使用時，建議兩組都設，只給對方一般金鑰。一般金鑰仍可下載和刪除模型，因為這些功能在 `/v1/*`。
+
+#### 哪些路徑需要金鑰？
+
+設定 `LEMONADE_API_KEY` 後，不只是聊天，讀取監控資訊也要帶金鑰：
+
+| 路徑 | 設了金鑰後 |
+|---|---|
+| `/v1/*`、`/api/*`、`/v0/*`、`/mcp` | 需要 |
+| `/metrics` | 需要，Prometheus 也要設定金鑰 |
+| `/logs/stream` | 需要，用查詢參數 `?api_key=<金鑰>` |
+| `/internal/*` | 需要管理金鑰；沒另外設定時，使用同一組金鑰 |
+| `/live` | **不需要**，只回報伺服器是否活著 |
+
+HTTP 端點的帶法：
+
+```powershell
+Invoke-RestMethod http://localhost:13305/v1/system-stats -Headers @{ Authorization = "Bearer 你的金鑰" }
+```
+
+區域網路廣播也不受金鑰影響，所以掃描工具仍能找到設了金鑰的伺服器，只是讀不到版本和模型。
+
+#### 產生金鑰†
+
+PowerShell 7：
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Linux：
+
+```bash
+openssl rand -hex 32
+```
+
+#### 在主機設定
+
+**Windows**：用系統管理員身分執行，再重新啟動 Lemonade：
+
+```powershell
+[Environment]::SetEnvironmentVariable("LEMONADE_API_KEY", "你的金鑰", "Machine")
+```
+
+**Linux（systemd）**：執行 `sudo systemctl edit lemond`，加入以下內容：
+
+```ini
+[Service]
+Environment="LEMONADE_API_KEY=你的金鑰"
+```
+
+再重新啟動服務：
+
+```bash
+sudo systemctl restart lemond
+```
+
+#### 用戶端怎麼填
+
+用戶端**不會自動取得金鑰**，要由使用者提供。
+
+| 用戶端 | 做法 |
+|---|---|
+| App、網頁介面 | 在 Settings > Server 填入位址和金鑰，再按 Connect |
+| CLI | 加上 `--api-key <金鑰>`，或在用戶端電腦設定同名環境變數 |
+| HTTP API | 加上標頭 `Authorization: Bearer <金鑰>` |
+| WebSocket | 用 `api_key` 查詢參數 |
+
+#### 能從遠端設定金鑰嗎？
+
+讀過的文件中沒有這種方法，金鑰只能透過主機的環境變數設定。要從遠端更換，得先用 SSH 或遠端桌面登入主機，修改後再重新啟動 Lemonade。
+
+#### 保管金鑰†
+
+- 不要把金鑰貼到聊天、截圖或公開的 repo，也不要寫死在程式裡。
+- 可以存在 Bitwarden、1Password 或 KeePassXC 之類的密碼管理器，方便之後查詢；這不是必要步驟。
+- 懷疑外洩時，產生新的金鑰取代舊的，再更新所有用戶端。
+
+### 遠端管理
+
+完成上面的主機端設定後，就能從其他電腦管理 Lemonade。以下以 PowerShell 為例，請換成你的主機 IP 和金鑰：
+
+```powershell
+$env:LEMONADE_HOST = "192.168.1.10"
+$env:LEMONADE_API_KEY = "你的金鑰"
+```
+
+設定只在目前的視窗有效。有另外設定管理金鑰時，再加上 `$env:LEMONADE_ADMIN_API_KEY`。之後的 `lemonade` 指令都會操作遠端主機：
+
+| 想做什麼 | 指令 |
+|---|---|
+| 查看狀態 | `lemonade status` |
+| 查看已下載的模型 | `lemonade list --downloaded` |
+| 下載模型 | `lemonade pull <模型>` |
+| 載入、卸載模型 | `lemonade load <模型>`、`lemonade unload <模型>` |
+| 刪除模型 | `lemonade delete <模型>` |
+| 查看、修改設定 | `lemonade config`、`lemonade config set <名稱>=<值>` |
+
+不想用指令時，在網頁介面或桌面 App 的 Settings > Server 連線後，也能管理模型和後端，並在 Monitor 查看效能與日誌。
+
+**只能在主機上做的事**：設定或更換金鑰、重新啟動 Lemonade、設定防火牆，以及安裝或更新 Lemonade。
+
+#### 能從遠端啟動、停止或重新啟動嗎？
+
+| 動作 | Lemonade 本身的支援 |
+|---|---|
+| 停止 | 有 `POST /internal/shutdown`，但屬於內部端點，需要管理金鑰（沒設時用 API 金鑰）；官方文件要求第三方程式不要對系統層級安裝的 Lemonade 使用 `/internal/*` |
+| 啟動 | 沒有；程式停止後就無法接收請求 |
+| 重新啟動 | 沒有對應的端點 |
+
+建議改用 SSH 控制主機†，例如 Linux：
+
+```powershell
+ssh -t 使用者@主機IP "sudo systemctl restart lemond"
+```
+
+> **小心**：從遠端把 `host` 改回 `localhost` 或更改 `port`，會中斷目前的連線，之後可能要到主機上才能改回來。
+
+### 監控資訊與擴充
+
+管理或監控程式可以直接讀取以下資訊，不必修改 Lemonade：
+
+| 端點 | 內容 |
+|---|---|
+| `GET /v1/health` | 版本、已載入的模型、使用裝置、是否忙碌 |
+| `GET /v1/system-stats` | CPU、GPU、NPU 使用率，記憶體和 VRAM 用量 |
+| `GET /v1/stats` | 生成速度、首字延遲、累計請求數和 token 數 |
+| `GET /v1/system-info` | 作業系統、處理器、GPU/NPU、模型硬碟空間、支援的後端 |
+| `GET /metrics` | Prometheus 格式的各模型統計，可接 Grafana |
+| `ws://<主機 IP>:13305/logs/stream` | 即時日誌（WebSocket） |
+
+- 主機設了 `LEMONADE_API_KEY` 時，以上端點都需要金鑰，見[哪些路徑需要金鑰](#哪些路徑需要金鑰)。
+- 有些欄位可能是空值，例如伺服器偵測不到 GPU 時的 GPU 使用率和 VRAM。
+- Lemonade 也能把追蹤資料主動送到 OTLP 收集器，見[遙測文件](https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/telemetry.md)。追蹤資料可能包含提示詞和回覆內容，請只送到信任的收集器。
+
+在本機試試看：
+
+```powershell
+Invoke-RestMethod http://localhost:13305/v1/system-stats
+```
+
+**需要 Lemonade 沒有的資訊時**（例如溫度、風扇、自訂標籤）：讀過的文件中沒有外掛機制，可以考慮以下做法†：
+
+| 做法 | 優點 | 缺點 |
+|---|---|---|
+| 另寫代理程式，裝在同一台主機，用自己的連接埠回報 | 不用改 Lemonade，升級不受影響 | 每台都要安裝，也要自行保護這個連接埠 |
+| 修改 Lemonade 原始碼，新增端點 | 資訊集中在同一個 API | 自行維護時，每次升級都要重新合併 |
+
+想把新功能貢獻回官方時，擴大功能範圍要先走[規格提案流程](https://github.com/lemonade-sdk/lemonade/blob/main/docs/dev/spec-driven-dev.md)。建議先用現有端點，確定缺少什麼再寫代理程式。
+
+### 範例：Lemonade Manager
+
+用 C 和 LVGL 自製的管理程式，會接收 Lemonade 的 UDP 廣播、列出區域網路中的伺服器，並用上面的端點組成儀表板：
+
+- **用量**：CPU、記憶體、GPU、NPU 量表，以及最近 2 分鐘的走勢圖
+- **推論**：生成速度、首字延遲、請求數
+- **伺服器**：版本、已載入的模型、模型硬碟空間、處理器和作業系統
+
+Windows 版已用模擬伺服器和本機的 Lemonade 測試過；Linux 版尚未編譯測試。
+
+#### 程式如何安全保存金鑰†
+
+這是開發時採用的規則，自己寫用戶端時也可以參考：
+
+- 預設只放在記憶體；使用者勾選「記住金鑰」，而且伺服器接受後才儲存。
+- 存在作業系統的保護區（這裡是 Windows 認證管理員），不寫進設定檔或日誌。
+- 伺服器要求時才送出金鑰，而且位址和主機名稱都要與儲存時相同。
+- 提供清除功能，並確認真的刪除。
+
+這些做法仍有限制：廣播的名稱和位址可以偽造；HTTP 沒有加密；用同一個 Windows 帳號執行的程式，也能讀取認證管理員中的金鑰。
+
+> **踩過的坑**：同名的憑證先存成「本機」類型，再被其他程式（例如 `cmdkey`）存成「漫遊」類型時，Windows 會保留兩份。`CredDelete` 回報成功後，另一份稍後還會出現。測試中有效的做法，是對兩種類型都先用空白內容覆寫，再刪除。
 
 ### 注意事項†
 
